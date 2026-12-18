@@ -1,0 +1,16 @@
+[package]
+name = "pil"
+version = "0.1.0"
+edition = "2021"
+description = "Local-first version control and backup over your LAN"
+
+[dependencies]
+anyhow = "1"                                              # error handling with context
+clap = { version = "4", features = ["derive"] }           # CLI parsing
+hex = "0.4"                                               # bytes -> hex strings
+rand = "0.8"                                              # PIN + nonce generation
+serde = { version = "1", features = ["derive"] }          # (de)serialization derive
+serde_json = "1"                                          # config, commits, network headers
+sha2 = "0.10"                                             # SHA-256
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time"] }
+walkdir = "2"                                             # recursive directory scan

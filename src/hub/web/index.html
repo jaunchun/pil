@@ -1,0 +1,565 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pilhub</title>
+<style>
+:root {
+  --bg:#0d1117; --panel:#161b22; --panel2:#1c2128; --border:#30363d; --text:#e6edf3; --muted:#8b949e;
+  --link:#58a6ff; --green:#238636; --green2:#2ea043; --red:#da3633; --yellow:#d29922;
+  --add:#12261e; --addfg:#7ee787; --del:#2d1417; --delfg:#ffa198; --hunk:#388bfd26;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--text); font:14px/1.5 -apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+a { color:var(--link); text-decoration:none; } a:hover { text-decoration:underline; }
+#nav { display:flex; align-items:center; gap:16px; padding:12px 24px; background:var(--panel); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:5; }
+#nav .logo { font-weight:700; font-size:18px; color:var(--text); } #nav .logo span { color:#3fb950; }
+#nav .grow { flex:1; }
+main { max-width:1080px; margin:0 auto; padding:24px; }
+h1 { font-size:24px; margin:0 0 4px; } h2 { font-size:18px; margin:24px 0 8px; } h3 { font-size:15px; margin:16px 0 6px; }
+.muted { color:var(--muted); } .small { font-size:12px; } .mono { font-family:var(--mono); }
+.card { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:16px; margin:12px 0; }
+.card.error { border-color:var(--red); color:#ff7b72; }
+.row { display:flex; gap:12px; align-items:center; flex-wrap:wrap; } .row.between { justify-content:space-between; }
+.btn { background:var(--panel2); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:5px 14px; font-size:13px; cursor:pointer; font-family:inherit; }
+.btn:hover { border-color:var(--muted); } .btn.primary { background:var(--green); border-color:#2ea04366; color:#fff; } .btn.primary:hover { background:var(--green2); }
+.btn.danger { color:#ff7b72; } .btn:disabled { opacity:.5; cursor:default; }
+input[type=text], input[type=password], textarea, select { background:var(--bg); color:var(--text); border:1px solid var(--border); border-radius:6px; padding:6px 10px; font:inherit; }
+input[type=text], input[type=password] { min-width:220px; } textarea { width:100%; min-height:320px; font-family:var(--mono); font-size:13px; tab-size:4; }
+label { display:block; margin:10px 0 4px; font-weight:600; } label.inline { display:inline-flex; gap:6px; align-items:center; font-weight:400; margin:0; }
+.badge { display:inline-block; border:1px solid var(--border); border-radius:20px; padding:0 8px; font-size:12px; color:var(--muted); }
+.badge.green { color:#3fb950; border-color:#238636; }
+.tabs { display:flex; gap:4px; border-bottom:1px solid var(--border); margin:16px 0; overflow-x:auto; }
+.tabs a { padding:8px 14px; color:var(--muted); border-bottom:2px solid transparent; white-space:nowrap; } .tabs a.on { color:var(--text); border-color:#f78166; } .tabs a:hover { text-decoration:none; color:var(--text); }
+table { width:100%; border-collapse:collapse; } td, th { padding:8px 12px; border-bottom:1px solid var(--border); text-align:left; } tr:last-child td { border-bottom:0; }
+.list > div { padding:10px 14px; border-bottom:1px solid var(--border); } .list > div:last-child { border-bottom:0; }
+.box { border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--panel); }
+.box > .head { background:var(--panel2); padding:8px 14px; border-bottom:1px solid var(--border); font-weight:600; }
+pre.code { margin:0; padding:12px 0; overflow:auto; font:12px/1.5 var(--mono); background:var(--bg); }
+pre.code .ln { display:inline-block; width:48px; text-align:right; color:var(--muted); padding-right:12px; user-select:none; }
+.diff { font:12px/1.45 var(--mono); overflow:auto; background:var(--bg); } .diff div { padding:0 12px; white-space:pre; min-height:1.45em; }
+.diff .add { background:var(--add); color:var(--addfg); } .diff .del { background:var(--del); color:var(--delfg); } .diff .hunk { background:var(--hunk); color:#79c0ff; } .diff .meta { color:var(--muted); }
+.heat { overflow-x:auto; } .heat svg text { fill:var(--muted); font-size:10px; font-family:inherit; }
+.graph { overflow-x:auto; } .graph svg text { font-family:inherit; font-size:12.5px; fill:var(--text); } .graph svg .m { fill:var(--muted); } .graph svg .id { font-family:var(--mono); fill:var(--link); }
+#toast { position:fixed; right:20px; bottom:20px; max-width:420px; z-index:20; }
+#toast div { background:var(--panel2); border:1px solid var(--border); border-left:4px solid var(--green2); border-radius:6px; padding:10px 14px; margin-top:8px; box-shadow:0 4px 16px #0008; }
+#toast div.bad { border-left-color:var(--red); }
+.cloneBox { display:flex; gap:8px; align-items:center; } .cloneBox input { flex:1; font-family:var(--mono); font-size:12px; }
+details > summary { cursor:pointer; padding:6px 0; color:var(--link); } .crumbs a { color:var(--link); }
+.hero { text-align:center; padding:40px 0 20px; } .hero h1 { font-size:34px; } .authbox { max-width:380px; margin:30px auto; }
+.authbox input { width:100%; }
+.pill { display:inline-block; padding:0 7px; border-radius:10px; background:#388bfd26; color:#79c0ff; font-size:12px; margin-right:6px; }
+.pill.head { background:#23863633; color:#3fb950; }
+</style>
+</head>
+<body>
+<header id="nav"></header>
+<main id="app"></main>
+<div id="toast"></div>
+<script>
+"use strict";
+// ═════════════════════════ tiny helpers ═════════════════════════
+const $ = (s, r = document) => r.querySelector(s);
+const enc = encodeURIComponent;
+/** Build a DOM element. Text children are always inserted as text (never as HTML), so user content can't inject markup. */
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === false || v == null) continue;
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else e.setAttribute(k, v);
+  }
+  for (const kid of kids.flat(Infinity)) {
+    if (kid == null || kid === false) continue;
+    e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  }
+  return e;
+}
+const svgNS = 'http://www.w3.org/2000/svg';
+function s(tag, attrs, ...kids) {
+  const e = document.createElementNS(svgNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+  for (const kid of kids.flat()) if (kid != null) e.append(kid.nodeType ? kid : document.createTextNode(String(kid)));
+  return e;
+}
+async function api(method, url, body) {
+  const opt = { method, headers: {} };
+  if (body !== undefined) { opt.headers['Content-Type'] = 'application/json'; opt.body = JSON.stringify(body); }
+  const r = await fetch(url, opt);
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || r.statusText || 'request failed');
+  return data;
+}
+function toast(msg, bad) {
+  const t = h('div', { class: bad ? 'bad' : '' }, msg);
+  $('#toast').append(t);
+  setTimeout(() => t.remove(), bad ? 7000 : 3500);
+}
+async function guard(fn) { try { return await fn(); } catch (e) { toast(e.message, true); } }
+const short = id => (id || '').slice(0, 8);
+const fmtDate = ts => new Date(ts * 1000).toLocaleString();
+function ago(ts) {
+  if (!ts) return 'never';
+  const d = Math.max(0, Date.now() / 1000 - ts);
+  for (const [n, u] of [[31536000, 'year'], [2592000, 'month'], [86400, 'day'], [3600, 'hour'], [60, 'minute']])
+    if (d >= n) { const k = Math.floor(d / n); return `${k} ${u}${k > 1 ? 's' : ''} ago`; }
+  return 'just now';
+}
+function bytes(n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; }
+function b64(buf) {
+  let bin = ''; const u = new Uint8Array(buf);
+  for (let i = 0; i < u.length; i += 0x8000) bin += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function textToB64(text) { return b64(new TextEncoder().encode(text)); }
+const readFile = f => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(new Error('could not read ' + f.name)); r.readAsArrayBuffer(f); });
+const go = hash => { if (location.hash === hash) render(); else location.hash = hash; };
+const repoLink = (o, n, sub, q) => `#/r/${enc(o)}/${enc(n)}${sub ? '/' + sub : ''}${q ? '?' + new URLSearchParams(q) : ''}`;
+
+let me = { user: null };
+async function refreshMe() { me = await api('GET', '/api/me'); }
+
+// ═════════════════════════ contribution heatmap (GitHub style) ═════════════════════════
+const HEAT = ['#2d333b', '#0e4429', '#006d32', '#26a641', '#39d353'];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const DAY = 86400000;
+const iso = ms => new Date(ms).toISOString().slice(0, 10);
+const heatLevel = (n, max) => (n === 0 || max === 0) ? 0 : Math.min(4, Math.max(1, Math.ceil(n * 4 / max)));
+
+function heatmap(data, who) {
+  const weeks = 53, cell = 11, step = 14, left = 30, top = 20;
+  const today = Date.parse(data.today + 'T00:00:00Z');
+  const start = today - new Date(today).getUTCDay() * DAY - (weeks - 1) * 7 * DAY;
+  const days = data.days || {};
+  let max = 0, total = 0;
+  for (let t = start; t <= today; t += DAY) { const n = days[iso(t)] || 0; max = Math.max(max, n); total += n; }
+  const svg = s('svg', { width: left + weeks * step + 4, height: top + 7 * step + 34, role: 'img' });
+  let prevMonth = -1, nextFree = 0;
+  for (let c = 0; c < weeks; c++) {
+    const m = new Date(start + c * 7 * DAY).getUTCMonth();
+    if (m !== prevMonth) {
+      prevMonth = m;
+      if (c * step >= nextFree) { svg.append(s('text', { x: left + c * step, y: 12 }, MON[m])); nextFree = c * step + 34; }
+    }
+    for (let r = 0; r < 7; r++) {
+      const t = start + (c * 7 + r) * DAY;
+      if (t > today) continue;
+      const key = iso(t), n = days[key] || 0;
+      svg.append(s('rect', { x: left + c * step, y: top + r * step, width: cell, height: cell, rx: 2, fill: HEAT[heatLevel(n, max)] },
+        s('title', {}, `${n} contribution${n === 1 ? '' : 's'} on ${key}`)));
+    }
+  }
+  [[1, 'Mon'], [3, 'Wed'], [5, 'Fri']].forEach(([r, t]) => svg.append(s('text', { x: 0, y: top + r * step + 9 }, t)));
+  const ly = top + 7 * step + 18;
+  svg.append(s('text', { x: left, y: ly + 9 }, 'Less'));
+  HEAT.forEach((col, i) => svg.append(s('rect', { x: left + 32 + i * 14, y: ly, width: cell, height: cell, rx: 2, fill: col })));
+  svg.append(s('text', { x: left + 32 + 5 * 14 + 4, y: ly + 9 }, 'More'));
+  return h('div', { class: 'heat' },
+    h('h3', {}, `${total} contribution${total === 1 ? '' : 's'} in the last year`, who ? h('span', { class: 'muted' }, ` · ${who}`) : null),
+    svg);
+}
+
+// ═════════════════════════ commit graph (SVG) ═════════════════════════
+const LANE_COLORS = ['#58a6ff', '#3fb950', '#d29922', '#f778ba', '#a371f7', '#ff7b72', '#79c0ff', '#56d364'];
+function commitGraph(data, o, n) {
+  const rowH = 34, laneW = 16, left = 14;
+  const maxLane = Math.max(1, ...data.rows.map(r => Math.max(r.lanes.length, r.col + 1)));
+  const textX = left + maxLane * laneW + 10;
+  const tipsById = {};
+  for (const [name, id] of Object.entries(data.tips)) (tipsById[id] = tipsById[id] || []).push(name);
+  const svg = s('svg', { width: textX + 900, height: data.rows.length * rowH + 8 });
+  const X = i => left + i * laneW;
+  data.rows.forEach((row, r) => {
+    const c = data.commits[row.i], y = r * rowH + rowH / 2 + 4, top = y - rowH / 2, bot = y + rowH / 2;
+    row.lanes.forEach((st, i) => {
+      const col = LANE_COLORS[i % LANE_COLORS.length];
+      if (st === 1) svg.append(s('line', { x1: X(i), y1: top, x2: X(i), y2: bot, stroke: col, 'stroke-width': 2 }));
+      if (st === 2) svg.append(s('path', { d: `M${X(i)},${top} C${X(i)},${y} ${X(row.col)},${top} ${X(row.col)},${y}`, fill: 'none', stroke: col, 'stroke-width': 2 }));
+    });
+    const mainCol = LANE_COLORS[row.col % LANE_COLORS.length];
+    if (row.parent) svg.append(s('line', { x1: X(row.col), y1: y, x2: X(row.col), y2: bot, stroke: mainCol, 'stroke-width': 2 }));
+    svg.append(s('circle', { cx: X(row.col), cy: y, r: c.merged ? 6 : 5, fill: c.merged ? '#0d1117' : mainCol, stroke: mainCol, 'stroke-width': 2 }));
+    let x = textX;
+    for (const name of tipsById[c.id] || []) {
+      const isDef = name === data.default_branch, w = name.length * 7 + 14;
+      svg.append(s('rect', { x, y: y - 10, width: w, height: 20, rx: 10, fill: isDef ? '#23863633' : '#388bfd26' }));
+      svg.append(s('text', { x: x + 7, y: y + 4, style: `fill:${isDef ? '#3fb950' : '#79c0ff'};font-size:12px` }, name));
+      x += w + 6;
+    }
+    const link = s('a', { href: repoLink(o, n, 'commit/' + c.id) }, s('text', { x, y: y + 4, class: 'id' }, short(c.id)));
+    svg.append(link);
+    x += 74;
+    const msg = c.message.split('\n')[0];
+    svg.append(s('text', { x, y: y + 4 }, msg.length > 70 ? msg.slice(0, 69) + '…' : msg));
+    svg.append(s('text', { x: x + Math.min(msg.length, 70) * 7 + 12, y: y + 4, class: 'm' },
+      `${c.author || 'unknown'} · ${c.date}${c.merged ? ' · merge of ' + short(c.merged) : ''}`));
+  });
+  return h('div', { class: 'graph box' }, svg);
+}
+
+// ═════════════════════════ diffs ═════════════════════════
+function diffBlock(ch) {
+  const kindColor = { added: 'green', deleted: '', modified: '' }[ch.kind];
+  const head = h('div', { class: 'head row between' }, h('span', { class: 'mono' }, ch.path), h('span', { class: 'badge ' + kindColor }, ch.kind));
+  let body;
+  if (ch.binary) body = h('div', { class: 'card muted' }, 'Binary file — no preview.');
+  else if (ch.too_large) body = h('div', { class: 'card muted' }, 'File too large to diff.');
+  else {
+    body = h('div', { class: 'diff' });
+    for (const line of (ch.diff || '').split('\n')) {
+      if (line === '' ) continue;
+      let cls = '';
+      if (line.startsWith('+++') || line.startsWith('---')) cls = 'meta';
+      else if (line.startsWith('+')) cls = 'add';
+      else if (line.startsWith('-')) cls = 'del';
+      else if (line.startsWith('@@')) cls = 'hunk';
+      body.append(h('div', { class: cls }, line));
+    }
+    if (!body.children.length) body.append(h('div', { class: 'meta' }, '(no textual changes)'));
+  }
+  return h('div', { class: 'box', style: 'margin:12px 0' }, head, body);
+}
+
+// ═════════════════════════ navigation bar ═════════════════════════
+function renderNav() {
+  const nav = $('#nav');
+  nav.replaceChildren(
+    h('a', { class: 'logo', href: '#/' }, 'pil', h('span', {}, 'hub')),
+    h('a', { href: '#/' }, 'Repositories'),
+    h('span', { class: 'grow' }),
+    me.user
+      ? [h('a', { href: '#/u/' + enc(me.user) }, me.user), h('a', { href: '#/account' }, 'Account'),
+         h('button', { class: 'btn', onclick: () => guard(async () => { await api('POST', '/api/logout'); me = { user: null }; go('#/'); }) }, 'Log out')]
+      : [h('a', { href: '#/login' }, 'Log in'), me.can_register ? h('a', { class: 'btn primary', href: '#/signup' }, 'Sign up') : null]);
+}
+
+// ═════════════════════════ views ═════════════════════════
+function repoList(repos, emptyMsg) {
+  if (!repos.length) return h('div', { class: 'card muted' }, emptyMsg);
+  return h('div', { class: 'box list' }, repos.map(r => h('div', {},
+    h('div', { class: 'row between' },
+      h('span', {}, h('a', { href: repoLink(r.owner, r.name), style: 'font-weight:600' }, `${r.owner}/${r.name}`), ' ', h('span', { class: 'badge' }, r.public ? 'Public' : 'Private')),
+      h('span', { class: 'muted small' }, `${r.branches} branch${r.branches === 1 ? '' : 'es'} · updated ${ago(r.updated)}`)),
+    r.description ? h('div', { class: 'muted' }, r.description) : null)));
+}
+
+async function viewHome() {
+  const { repos } = await api('GET', '/api/repos');
+  const out = h('div');
+  if (!me.user) {
+    out.append(h('div', { class: 'hero' }, h('h1', {}, 'pilhub'), h('p', { class: 'muted' }, 'Your own GitHub-style home for pil repositories, running on your computer.'),
+      h('div', { class: 'row', style: 'justify-content:center' },
+        h('a', { class: 'btn primary', href: me.can_register ? '#/signup' : '#/login' }, me.first_user ? 'Create the first account' : (me.can_register ? 'Sign up' : 'Log in')))));
+    out.append(h('h2', {}, 'Public repositories'), repoList(repos, 'No public repositories yet.'));
+    return out;
+  }
+  const mine = repos.filter(r => r.owner === me.user), others = repos.filter(r => r.owner !== me.user);
+  const name = h('input', { type: 'text', placeholder: 'repository-name' }), desc = h('input', { type: 'text', placeholder: 'description (optional)' });
+  const pub = h('select', {}, h('option', { value: 'public' }, 'Public'), h('option', { value: 'private' }, 'Private'));
+  out.append(h('div', { class: 'row between' }, h('h1', {}, 'Your repositories')));
+  out.append(h('details', { class: 'card' }, h('summary', {}, '+ New repository'),
+    h('div', { class: 'row', style: 'margin-top:8px' }, name, desc, pub,
+      h('button', { class: 'btn primary', onclick: () => guard(async () => {
+        const r = await api('POST', '/api/repos', { name: name.value, description: desc.value, public: pub.value === 'public' });
+        go(repoLink(r.owner, r.name));
+      }) }, 'Create'))));
+  out.append(repoList(mine, 'You have no repositories yet — create one above.'));
+  if (others.length) out.append(h('h2', {}, 'Shared with you & public'), repoList(others, ''));
+  out.append(h('p', { class: 'muted small' }, 'Command line: ', h('span', { class: 'mono' }, 'pil login'), ' then ', h('span', { class: 'mono' }, `pil clone ${me.user}/<repo>`)));
+  return out;
+}
+
+function viewAuth(signup) {
+  if (signup && !me.can_register) return h('div', { class: 'card error' }, 'Sign-ups are closed on this hub.');
+  const user = h('input', { type: 'text', autocomplete: 'username', autofocus: true }), pw = h('input', { type: 'password', autocomplete: signup ? 'new-password' : 'current-password' });
+  const pw2 = signup ? h('input', { type: 'password', autocomplete: 'new-password' }) : null;
+  const submit = () => guard(async () => {
+    if (signup && pw.value !== pw2.value) throw new Error('the passwords do not match');
+    await api('POST', signup ? '/api/register' : '/api/login', { username: user.value, password: pw.value });
+    go('#/');
+  });
+  for (const i of [user, pw, pw2]) if (i) i.addEventListener('keydown', e => { if (e.key === 'Enter') submit(); });
+  return h('div', { class: 'card authbox' },
+    h('h1', {}, signup ? 'Create an account' : 'Log in'),
+    signup && me.first_user ? h('p', { class: 'muted' }, 'This is the first account, so it becomes the hub admin (it can see and manage every repository).') : null,
+    h('label', {}, 'Username'), user, h('label', {}, 'Password' + (signup ? ' (8+ characters)' : '')), pw,
+    signup ? [h('label', {}, 'Repeat password'), pw2] : null,
+    h('div', { style: 'margin-top:16px' }, h('button', { class: 'btn primary', onclick: submit }, signup ? 'Sign up' : 'Log in')),
+    h('p', { class: 'muted small' }, signup ? ['Already have one? ', h('a', { href: '#/login' }, 'Log in')] : (me.can_register ? ['No account? ', h('a', { href: '#/signup' }, 'Sign up')] : '')));
+}
+
+async function viewUser(name) {
+  const p = await api('GET', '/api/users/' + enc(name));
+  return h('div', {},
+    h('h1', {}, p.username, p.is_admin ? h('span', { class: 'badge green', style: 'margin-left:10px' }, 'admin') : null),
+    h('p', { class: 'muted' }, 'Joined ' + new Date(p.created * 1000).toLocaleDateString()),
+    h('div', { class: 'card' }, heatmap(p.contributions)),
+    h('h2', {}, 'Repositories'), repoList(p.repos, 'No repositories to show.'));
+}
+
+function viewAccount() {
+  if (!me.user) return h('div', { class: 'card' }, 'Please ', h('a', { href: '#/login' }, 'log in'), '.');
+  const old = h('input', { type: 'password' }), nw = h('input', { type: 'password' });
+  return h('div', {}, h('h1', {}, 'Account'), h('p', { class: 'muted' }, 'Signed in as ' + me.user),
+    h('div', { class: 'card' }, h('h3', {}, 'Change password'), h('p', { class: 'muted small' }, 'This also signs out every command-line login (run `pil login` again).'),
+      h('label', {}, 'Current password'), old, h('label', {}, 'New password (8+ characters)'), nw,
+      h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', onclick: () => guard(async () => {
+        await api('POST', '/api/password', { old: old.value, new: nw.value }); old.value = nw.value = ''; toast('Password changed');
+      }) }, 'Change password'))));
+}
+
+// ── repository pages ──
+function repoHeader(info, tab) {
+  const cloneCmd = `pil clone ${info.owner}/${info.name}`;
+  const box = h('input', { type: 'text', readonly: true, value: cloneCmd, onclick: e => e.target.select() });
+  const tabs = [['', 'Code'], ['commits', 'Commits'], ['graph', 'Graph'], ['branches', 'Branches'], ['activity', 'Activity']];
+  if (info.access === 'owner') tabs.push(['settings', 'Settings']);
+  return h('div', {},
+    h('div', { class: 'row between' },
+      h('h1', {}, h('a', { href: '#/u/' + enc(info.owner) }, info.owner), ' / ', h('a', { href: repoLink(info.owner, info.name) }, info.name), ' ',
+        h('span', { class: 'badge' }, info.public ? 'Public' : 'Private')),
+      h('div', { class: 'cloneBox' }, box)),
+    info.description ? h('p', { class: 'muted' }, info.description) : null,
+    h('div', { class: 'tabs' }, tabs.map(([k, label]) => h('a', { class: tab === k ? 'on' : '', href: repoLink(info.owner, info.name, k) }, label))));
+}
+
+function branchSelect(info, current, onchange) {
+  const names = Object.keys(info.tips).sort();
+  if (!names.includes(current)) names.unshift(current);
+  return h('select', { onchange: e => onchange(e.target.value) }, names.map(b => h('option', { value: b, selected: b === current }, 'branch: ' + b)));
+}
+
+async function viewRepo(o, n, sub, extra, q) {
+  const info = await api('GET', `/api/repos/${enc(o)}/${enc(n)}`);
+  info.canWrite = info.can_write; // the server re-checks every write; this only decides which buttons to show
+  const out = h('div', {}, repoHeader(info, ['commit'].includes(sub) ? 'commits' : (sub || '')));
+  const branch = q.branch || info.default_branch;
+  if (!sub) out.append(await viewCode(info, branch, q.path || ''));
+  else if (sub === 'blob') out.append(await viewBlob(info, branch, q.path || ''));
+  else if (sub === 'commits') out.append(await viewCommits(info, branch));
+  else if (sub === 'commit') out.append(await viewCommit(info, extra));
+  else if (sub === 'graph') out.append(commitGraph(await api('GET', `/api/repos/${enc(o)}/${enc(n)}/graph`), o, n));
+  else if (sub === 'branches') out.append(viewBranches(info));
+  else if (sub === 'activity') out.append(h('div', { class: 'card' }, heatmap(await api('GET', `/api/repos/${enc(o)}/${enc(n)}/contributions`), 'all authors')));
+  else if (sub === 'settings' && info.access === 'owner') out.append(viewSettings(info));
+  else out.append(h('div', { class: 'card error' }, 'Unknown page'));
+  return out;
+}
+
+async function commitTo(info, { branch, message, changes, newBranch }) {
+  const body = { branch: newBranch || branch, message, changes, base: info.tips[branch] };
+  if (newBranch && info.tips[branch]) { body.create_from = branch; delete body.base; }
+  return api('POST', `/api/repos/${enc(info.owner)}/${enc(info.name)}/commit`, body);
+}
+
+async function viewCode(info, branch, path) {
+  const o = info.owner, n = info.name;
+  const t = await api('GET', `/api/repos/${enc(o)}/${enc(n)}/tree?branch=${enc(branch)}&path=${enc(path)}`);
+  const out = h('div');
+  const crumbs = h('span', { class: 'crumbs' }, h('a', { href: repoLink(o, n, '', { branch }) }, n));
+  let acc = '';
+  for (const part of path.split('/').filter(Boolean)) { acc += (acc ? '/' : '') + part; crumbs.append(' / ', h('a', { href: repoLink(o, n, '', { branch, path: acc }) }, part)); }
+  out.append(h('div', { class: 'row between' },
+    h('div', { class: 'row' }, branchSelect(info, branch, b => go(repoLink(o, n, '', { branch: b }))), crumbs),
+    h('span', { class: 'muted small' }, `${Object.keys(info.tips).length} branch(es)`)));
+  if (!t.has_commits) {
+    out.append(h('div', { class: 'card' }, h('h3', {}, 'This repository is empty'),
+      h('p', {}, 'Add files from your computer:'),
+      h('pre', { class: 'mono' }, `pil init\npil link ${o}/${n}\npil push -m "first commit"`),
+      info.canWrite ? h('p', { class: 'muted' }, 'or use the upload form below.') : null));
+  } else {
+    const up = path ? path.split('/').slice(0, -1).join('/') : null;
+    const rows = [];
+    if (up !== null) rows.push(h('tr', {}, h('td', { colspan: 2 }, h('a', { href: repoLink(o, n, '', { branch, path: up }) }, '..'))));
+    for (const e of t.entries) {
+      const full = (path ? path + '/' : '') + e.name;
+      rows.push(h('tr', {}, h('td', {}, e.type === 'dir' ? '📁 ' : '📄 ',
+        h('a', { href: e.type === 'dir' ? repoLink(o, n, '', { branch, path: full }) : repoLink(o, n, 'blob', { branch, path: full }) }, e.name)),
+        h('td', { class: 'muted small', style: 'text-align:right' }, e.type === 'file' ? bytes(e.size) : '')));
+    }
+    out.append(h('div', { class: 'box', style: 'margin-top:12px' }, h('table', {}, rows)));
+    const readme = t.entries.find(e => e.type === 'file' && /^readme(\.md|\.txt)?$/i.test(e.name));
+    if (readme) {
+      const r = await fetch(`/api/repos/${enc(o)}/${enc(n)}/file?branch=${enc(branch)}&path=${enc((path ? path + '/' : '') + readme.name)}`);
+      if (r.ok && readme.size < 200000) out.append(h('div', { class: 'box', style: 'margin-top:16px' }, h('div', { class: 'head' }, readme.name), h('pre', { style: 'padding:14px;margin:0;white-space:pre-wrap;font:13px/1.5 var(--mono)' }, await r.text())));
+    }
+  }
+  if (info.canWrite) out.append(editorTools(info, branch, path));
+  return out;
+}
+
+/** "Add file" and "Upload files" forms for the folder being viewed. */
+function editorTools(info, branch, dir) {
+  const msg = h('input', { type: 'text', placeholder: 'Commit message', style: 'width:100%' });
+  const nb = h('input', { type: 'text', placeholder: 'or commit to a new branch (optional)' });
+  const files = h('input', { type: 'file', multiple: true });
+  const target = h('input', { type: 'text', value: dir, placeholder: 'folder (blank = top)' });
+  const newPath = h('input', { type: 'text', placeholder: 'path/newfile.txt' });
+  const newText = h('textarea', { style: 'min-height:140px' });
+  const done = r => { toast('Committed ' + short(r.commit.id)); go(repoLink(info.owner, info.name, '', { branch: nb.value || branch, path: dir })); };
+  const need = () => { if (!msg.value.trim()) throw new Error('write a commit message first'); };
+  const join = (a, b) => [a.replace(/^\/+|\/+$/g, ''), b].filter(Boolean).join('/');
+  return h('div', { class: 'card' }, h('h3', {}, 'Add or upload files'),
+    h('label', {}, 'Commit message'), msg, h('div', { class: 'row', style: 'margin-top:8px' }, nb),
+    h('details', {}, h('summary', {}, 'Upload files from your computer'), h('div', { class: 'row' }, files, h('span', {}, 'into'), target),
+      h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn primary', onclick: () => guard(async () => {
+        need(); if (!files.files.length) throw new Error('choose at least one file');
+        const changes = [];
+        for (const f of files.files) changes.push({ path: join(target.value, f.name), op: 'put', content_b64: b64(await readFile(f)) });
+        done(await commitTo(info, { branch, message: msg.value, changes, newBranch: nb.value.trim() }));
+      }) }, 'Commit upload'))),
+    h('details', {}, h('summary', {}, 'Create a new file'), newPath, newText,
+      h('div', { style: 'margin-top:8px' }, h('button', { class: 'btn primary', onclick: () => guard(async () => {
+        need(); if (!newPath.value.trim()) throw new Error('give the new file a path');
+        done(await commitTo(info, { branch, message: msg.value, changes: [{ path: join(dir, newPath.value.trim()), op: 'put', content_b64: textToB64(newText.value) }], newBranch: nb.value.trim() }));
+      }) }, 'Commit new file'))));
+}
+
+async function viewBlob(info, branch, path) {
+  const o = info.owner, n = info.name;
+  const url = `/api/repos/${enc(o)}/${enc(n)}/file?branch=${enc(branch)}&path=${enc(path)}`;
+  const r = await fetch(url);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || 'file not found');
+  const ct = r.headers.get('content-type') || '';
+  const dir = path.split('/').slice(0, -1).join('/');
+  const head = h('div', { class: 'head row between' }, h('span', { class: 'mono' }, path),
+    h('span', { class: 'row' }, h('a', { class: 'btn', href: url + '&download=1' }, 'Download')));
+  const box = h('div', { class: 'box', style: 'margin-top:12px' }, head);
+  const out = h('div', {}, h('div', { class: 'row' }, branchSelect(info, branch, b => go(repoLink(o, n, 'blob', { branch: b, path }))),
+    h('a', { href: repoLink(o, n, '', { branch, path: dir }) }, '← back to folder')), box);
+  if (ct.startsWith('image/')) { box.append(h('div', { style: 'padding:16px;text-align:center' }, h('img', { src: url, style: 'max-width:100%' }))); return out; }
+  if (!ct.startsWith('text/')) { box.append(h('div', { style: 'padding:16px' }, 'Binary file — use Download.')); return out; }
+  const text = await r.text();
+  const code = h('pre', { class: 'code' });
+  text.split('\n').forEach((line, i, all) => { if (i < all.length - 1 || line) code.append(h('div', {}, h('span', { class: 'ln' }, i + 1), line)); });
+  box.append(code);
+  if (info.canWrite) {
+    const ta = h('textarea', {}, text), msg = h('input', { type: 'text', placeholder: 'Commit message', style: 'width:100%' }), nb = h('input', { type: 'text', placeholder: 'or commit to a new branch (optional)' });
+    out.append(h('div', { class: 'card' }, h('h3', {}, 'Edit this file'), ta, h('label', {}, 'Commit message'), msg, h('div', { class: 'row', style: 'margin-top:8px' }, nb,
+      h('button', { class: 'btn primary', onclick: () => guard(async () => {
+        if (!msg.value.trim()) throw new Error('write a commit message first');
+        const res = await commitTo(info, { branch, message: msg.value, changes: [{ path, op: 'put', content_b64: textToB64(ta.value) }], newBranch: nb.value.trim() });
+        toast('Committed ' + short(res.commit.id)); go(repoLink(o, n, 'blob', { branch: nb.value.trim() || branch, path }));
+      }) }, 'Commit changes'),
+      h('button', { class: 'btn danger', onclick: () => guard(async () => {
+        if (!msg.value.trim()) throw new Error('write a commit message first (it will describe the deletion)');
+        if (!confirm('Delete ' + path + '?')) return;
+        const res = await commitTo(info, { branch, message: msg.value, changes: [{ path, op: 'delete' }], newBranch: nb.value.trim() });
+        toast('Deleted — commit ' + short(res.commit.id)); go(repoLink(o, n, '', { branch: nb.value.trim() || branch, path: dir }));
+      }) }, 'Delete file'))));
+  }
+  return out;
+}
+
+async function viewCommits(info, branch) {
+  const o = info.owner, n = info.name;
+  const d = await api('GET', `/api/repos/${enc(o)}/${enc(n)}/commits?branch=${enc(branch)}&limit=100`);
+  const out = h('div', {}, h('div', { class: 'row between' }, branchSelect(info, branch, b => go(repoLink(o, n, 'commits', { branch: b }))), h('span', { class: 'muted' }, `${d.total} commit${d.total === 1 ? '' : 's'}`)));
+  out.append(d.commits.length ? h('div', { class: 'box list', style: 'margin-top:12px' }, d.commits.map(c => h('div', { class: 'row between' },
+    h('div', {}, h('a', { href: repoLink(o, n, 'commit/' + c.id), style: 'font-weight:600' }, c.message.split('\n')[0]),
+      c.merged ? h('span', { class: 'badge', style: 'margin-left:8px' }, 'merge') : null,
+      h('div', { class: 'muted small' }, `${c.author || 'unknown'} committed ${ago(c.timestamp)}`)),
+    h('a', { class: 'mono small', href: repoLink(o, n, 'commit/' + c.id) }, short(c.id))))) : h('div', { class: 'card muted' }, 'No commits on this branch yet.'));
+  return out;
+}
+
+async function viewCommit(info, id) {
+  const o = info.owner, n = info.name;
+  const d = await api('GET', `/api/repos/${enc(o)}/${enc(n)}/commit/${enc(id)}`);
+  const c = d.commit;
+  const out = h('div', {}, h('div', { class: 'card' }, h('h2', { style: 'margin-top:0' }, c.message),
+    h('div', { class: 'muted' }, `${c.author || 'unknown'} committed ${fmtDate(c.timestamp)}`),
+    h('div', { class: 'small mono muted' }, 'commit ', c.id, c.parent ? [' · parent ', h('a', { href: repoLink(o, n, 'commit/' + c.parent) }, short(c.parent))] : ' · root commit',
+      c.merged ? [' · merged ', h('a', { href: repoLink(o, n, 'commit/' + c.merged) }, short(c.merged))] : null)));
+  out.append(h('p', { class: 'muted' }, `${d.total_changes} file${d.total_changes === 1 ? '' : 's'} changed`));
+  d.changes.forEach(ch => out.append(diffBlock(ch)));
+  if (d.truncated) out.append(h('p', { class: 'muted' }, 'Only the first 100 files are shown.'));
+  return out;
+}
+
+function viewBranches(info) {
+  const o = info.owner, n = info.name, base = `/api/repos/${enc(o)}/${enc(n)}`;
+  const names = Object.keys(info.tips).sort();
+  const out = h('div');
+  out.append(h('div', { class: 'box list' }, names.length ? names.map(b => h('div', { class: 'row between' },
+    h('span', {}, h('a', { href: repoLink(o, n, '', { branch: b }), style: 'font-weight:600' }, b), ' ', b === info.default_branch ? h('span', { class: 'badge green' }, 'default') : null,
+      h('span', { class: 'muted small mono', style: 'margin-left:10px' }, short(info.tips[b]))),
+    info.canWrite && b !== info.default_branch ? h('button', { class: 'btn danger', onclick: () => guard(async () => {
+      if (!confirm(`Delete branch ${b}? Its commits stay in history.`)) return;
+      await api('DELETE', `${base}/branches/${enc(b)}`); toast('Branch deleted'); go(repoLink(o, n, 'branches'));
+    }) }, 'Delete') : null)) : h('div', { class: 'muted' }, 'No branches yet — make the first commit.')));
+  if (info.canWrite && names.length) {
+    const name = h('input', { type: 'text', placeholder: 'new-branch-name' });
+    const from = h('select', {}, names.map(b => h('option', { value: b, selected: b === info.default_branch }, b)));
+    out.append(h('div', { class: 'card' }, h('h3', {}, 'New branch'), h('div', { class: 'row' }, name, h('span', {}, 'from'), from,
+      h('button', { class: 'btn primary', onclick: () => guard(async () => { await api('POST', `${base}/branches`, { name: name.value, from: from.value }); toast('Branch created'); go(repoLink(o, n, 'branches')); }) }, 'Create'))));
+    const src = h('select', {}, names.map(b => h('option', { value: b }, b)));
+    const dst = h('select', {}, names.map(b => h('option', { value: b, selected: b === info.default_branch }, b)));
+    const pref = h('select', {}, h('option', { value: '' }, 'stop on conflicts'), h('option', { value: 'theirs' }, 'conflicts: take the merged-in branch'), h('option', { value: 'ours' }, 'conflicts: keep the target branch'));
+    out.append(h('div', { class: 'card' }, h('h3', {}, 'Merge'), h('p', { class: 'muted small' }, 'Files only one branch changed are combined automatically. The result is one new commit on the target branch.'),
+      h('div', { class: 'row' }, src, h('span', {}, 'into'), dst, pref,
+        h('button', { class: 'btn primary', onclick: () => guard(async () => {
+          if (src.value === dst.value) throw new Error('choose two different branches');
+          const r = await api('POST', `${base}/merge`, { from: src.value, into: dst.value, prefer: pref.value || undefined });
+          toast({ 'up-to-date': 'Already up to date', 'fast-forward': 'Fast-forwarded', merged: 'Merged' }[r.status]); go(repoLink(o, n, 'graph'));
+        }) }, 'Merge'))));
+  }
+  return out;
+}
+
+function viewSettings(info) {
+  const o = info.owner, n = info.name, base = `/api/repos/${enc(o)}/${enc(n)}`;
+  const desc = h('input', { type: 'text', value: info.description || '', style: 'width:100%' });
+  const vis = h('select', {}, h('option', { value: 'public', selected: info.public }, 'Public — anyone who can reach the hub can read it'), h('option', { value: 'private', selected: !info.public }, 'Private — only you and collaborators'));
+  const names = Object.keys(info.tips).sort();
+  const def = h('select', {}, names.map(b => h('option', { value: b, selected: b === info.default_branch }, b)));
+  const collab = h('input', { type: 'text', placeholder: 'username' });
+  const confirmName = h('input', { type: 'text', placeholder: `type ${n} to confirm` });
+  return h('div', {},
+    h('div', { class: 'card' }, h('h3', {}, 'General'), h('label', {}, 'Description'), desc, h('label', {}, 'Visibility'), vis, h('label', {}, 'Default branch'), def,
+      h('div', { style: 'margin-top:14px' }, h('button', { class: 'btn primary', onclick: () => guard(async () => {
+        const body = { description: desc.value, public: vis.value === 'public' }; if (names.length) body.default_branch = def.value;
+        await api('PATCH', base, body); toast('Saved'); go(repoLink(o, n, 'settings'));
+      }) }, 'Save'))),
+    h('div', { class: 'card' }, h('h3', {}, 'Collaborators (can read and write)'),
+      h('div', { class: 'list' }, (info.collaborators || []).length ? info.collaborators.map(u => h('div', { class: 'row between' }, h('a', { href: '#/u/' + enc(u) }, u),
+        h('button', { class: 'btn danger', onclick: () => guard(async () => { await api('DELETE', `${base}/collaborators/${enc(u)}`); go(repoLink(o, n, 'settings')); }) }, 'Remove'))) : h('div', { class: 'muted' }, 'Nobody yet.')),
+      h('div', { class: 'row', style: 'margin-top:10px' }, collab, h('button', { class: 'btn', onclick: () => guard(async () => { await api('POST', `${base}/collaborators`, { username: collab.value }); go(repoLink(o, n, 'settings')); }) }, 'Add'))),
+    h('div', { class: 'card', style: 'border-color:#da363366' }, h('h3', {}, 'Danger zone'), h('p', { class: 'muted' }, 'Deleting a repository removes all of its commits and files from the hub. Clones on other computers are not affected.'),
+      h('div', { class: 'row' }, confirmName, h('button', { class: 'btn danger', onclick: () => guard(async () => {
+        await api('DELETE', `${base}?confirm=${enc(confirmName.value)}`); toast('Repository deleted'); go('#/');
+      }) }, 'Delete this repository'))));
+}
+
+// ═════════════════════════ router ═════════════════════════
+async function render() {
+  const [path, qs] = (location.hash.slice(1) || '/').split('?');
+  const q = Object.fromEntries(new URLSearchParams(qs || ''));
+  const parts = path.split('/').filter(Boolean).map(decodeURIComponent);
+  const app = $('#app');
+  try {
+    await refreshMe();
+    renderNav();
+    let node;
+    if (!parts.length) node = await viewHome();
+    else if (parts[0] === 'login') node = viewAuth(false);
+    else if (parts[0] === 'signup') node = viewAuth(true);
+    else if (parts[0] === 'account') node = viewAccount();
+    else if (parts[0] === 'u' && parts[1]) node = await viewUser(parts[1]);
+    else if (parts[0] === 'r' && parts[1] && parts[2]) node = await viewRepo(parts[1], parts[2], parts[3], parts[4], q);
+    else node = h('div', { class: 'card error' }, 'Page not found');
+    app.replaceChildren(node);
+    window.scrollTo(0, 0);
+  } catch (e) {
+    app.replaceChildren(h('div', { class: 'card error' }, e.message));
+  }
+}
+window.addEventListener('hashchange', render);
+render();
+</script>
+</body>
+</html>

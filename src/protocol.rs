@@ -1,30 +1,42 @@
-//! The wire format and PIN authentication.
+//! The wire format and authentication.
 //!
 //! Every message is one *frame*:
 //!   [u32 header_len][u32 payload_len][header: JSON `Msg`][payload: raw bytes]
 //! The JSON header says what the message is; the optional raw payload carries
 //! file contents, so binary files are never re-encoded.
 //!
-//! Authentication is challenge–response: the PIN itself never crosses the wire.
-//!   host   -> Challenge { nonce }
-//!   client -> Auth { proof = sha256(nonce ":" sha256(pin)) }
-//!   host   -> AuthOk | AuthFail
+//! Two ways in:
+//!  * LAN host (`pil host`): challenge–response with the 4-character code. The
+//!    code never crosses the wire:
+//!      host -> Challenge { nonce }
+//!      client -> Auth { proof = sha256(nonce ":" sha256(code)), client_id, name }
+//!      host -> AuthOk | AuthFail | Pending | Denied
+//!  * pilhub (`pil hub`): the client sends HubAuth { token, repo } where the token
+//!    came from `pil login` (HubLogin with username + password, once).
+//! After that both speak the same sync messages (Push / Pull / GetObject ...).
 
 use crate::repo::{hash_bytes, Commit};
 use anyhow::{bail, Result};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
 pub const DEFAULT_PORT: u16 = 7878;
 const MAX_HEADER: u32 = 64 * 1024 * 1024;
 const MAX_PAYLOAD: u32 = 1024 * 1024 * 1024;
 
+fn main_branch() -> String {
+    crate::repo::DEFAULT_BRANCH.to_string()
+}
+
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(tag = "type")]
 pub enum Msg {
-    // handshake
-    Challenge { nonce: String },
+    // ── LAN host handshake ──
+    Challenge {
+        nonce: String,
+    },
     Auth {
         proof: String,
         #[serde(default)]
@@ -32,23 +44,80 @@ pub enum Msg {
         #[serde(default)]
         name: Option<String>,
     },
+    AuthOk,
+    AuthFail,
     /// The code was right, but the host has to approve you first.
     Pending,
     /// The code was right, but the host refuses you (blocked / not approved in time).
-    Denied { reason: String },
-    AuthOk,
-    AuthFail,
+    Denied {
+        reason: String,
+    },
+
+    // ── pilhub handshake ──
+    HubLogin {
+        username: String,
+        password: String,
+    },
+    HubToken {
+        token: String,
+        username: String,
+    },
+    HubAuth {
+        token: String,
+        repo: String,
+    },
+    HubOk {
+        user: String,
+        default_branch: String,
+        can_write: bool,
+    },
+    HubCreateRepo {
+        token: String,
+        name: String,
+        public: bool,
+    },
+    HubCreated {
+        repo: String,
+    },
+
+    // ── sync (host and hub) ──
     // push: Push -> NeedObjects -> Object* -> Accepted
-    Push { commits: Vec<Commit> },
-    NeedObjects { hashes: Vec<String> },
-    Object { hash: String }, // bytes travel in the frame payload
-    Accepted { head: Option<String> },
+    Push {
+        #[serde(default = "main_branch")]
+        branch: String,
+        commits: Vec<Commit>,
+    },
+    NeedObjects {
+        hashes: Vec<String>,
+    },
+    Object {
+        hash: String,
+    }, // bytes travel in the frame payload
+    Accepted {
+        head: Option<String>,
+    },
     // pull: Pull -> PullPlan -> (GetObject -> Object)*
-    Pull { have: Option<String> },
-    PullPlan { commits: Vec<Commit> },
-    GetObject { hash: String },
+    Pull {
+        #[serde(default = "main_branch")]
+        branch: String,
+        have: Option<String>,
+    },
+    PullPlan {
+        commits: Vec<Commit>,
+    },
+    GetObject {
+        hash: String,
+    },
+    ListBranches,
+    Branches {
+        tips: BTreeMap<String, String>,
+        default: String,
+    },
+
     // anything can fail
-    Error { message: String },
+    Error {
+        message: String,
+    },
 }
 
 pub async fn send<W: AsyncWrite + Unpin>(w: &mut W, msg: &Msg, payload: &[u8]) -> Result<()> {
@@ -94,7 +163,7 @@ pub fn generate_pin() -> String {
 pub fn normalize_pin(input: &str) -> Result<String> {
     let pin = input.trim().to_lowercase();
     if pin.len() != 4 || !pin.bytes().all(|b| PIN_CHARS.contains(&b)) {
-        bail!("the PIN is 4 letters/digits, like q4r0");
+        bail!("the code is 4 letters/digits, like q4r0");
     }
     Ok(pin)
 }
@@ -103,8 +172,16 @@ pub fn pin_hash(pin: &str) -> String {
     hash_bytes(pin.as_bytes())
 }
 
+/// 16 random bytes as 32 hex characters (nonces, client IDs).
 pub fn random_nonce() -> String {
     let mut bytes = [0u8; 16];
+    rand::thread_rng().fill(&mut bytes);
+    hex::encode(bytes)
+}
+
+/// 32 random bytes as 64 hex characters (login tokens, session cookies).
+pub fn random_token() -> String {
+    let mut bytes = [0u8; 32];
     rand::thread_rng().fill(&mut bytes);
     hex::encode(bytes)
 }
@@ -115,7 +192,7 @@ pub fn proof(nonce: &str, pin_hash: &str) -> String {
 
 // ───────────────────────────── identity helpers ─────────────────────────────
 
-/// Who we are when we connect: a stable random ID plus an optional display name.
+/// Who we are when we connect to a LAN host: a stable random ID plus an optional name.
 pub struct Identity {
     pub id: String,
     pub name: Option<String>,

@@ -1,16 +1,28 @@
 [package]
 name = "pil"
-version = "0.1.0"
+version = "0.3.0"
 edition = "2021"
-description = "Local-first version control and backup over your LAN"
-license = "GPL-3.0-or-later"
+description = "Local-first version control over your LAN, plus pilhub: a self-hosted web hub"
+
 [dependencies]
+anstream = "0.6"                                          # colored output that also works on old Windows consoles
 anyhow = "1"                                              # error handling with context
+argon2 = "0.5"                                            # password hashing for pilhub accounts
+base64 = "0.22"                                           # file contents in the web API
 clap = { version = "4", features = ["derive"] }           # CLI parsing
 hex = "0.4"                                               # bytes -> hex strings
-rand = "0.8"                                              # PIN + nonce generation
+rand = "0.8"                                              # PIN, nonce and token generation
+rpassword = "7"                                           # hidden password prompt for `pil login`
 serde = { version = "1", features = ["derive"] }          # (de)serialization derive
 serde_json = "1"                                          # config, commits, network headers
 sha2 = "0.10"                                             # SHA-256
+similar = "2"                                             # line diffs
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "sync", "time"] }
 walkdir = "2"                                             # recursive directory scan
+
+# Dependencies (argon2 especially) are slow in debug builds, so always optimise them.
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+strip = true

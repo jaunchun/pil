@@ -2,7 +2,6 @@
 //!
 //! This file only defines the CLI (via clap's derive API) and dispatches to
 //! `commands`. Keeping `main` thin makes the rest of the code easy to test.
-// pil - local-first version control over your LAN
 // Copyright (C) 2026 jaunchun
 //
 // This program is free software: you can redistribute it and/or modify

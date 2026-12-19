@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/rust-stable-orange?logo=rust&style=flat-square" alt="Rust">
-  <img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License">
+  <img src="https://img.shields.io/badge/license-GPLv3-blue?style=flat-square" alt="License">
   <img src="https://img.shields.io/badge/network-LAN-5aa9e6?style=flat-square" alt="LAN">
   <img src="https://img.shields.io/badge/encryption-none-lightgrey?style=flat-square" alt="No encryption">
 </p>

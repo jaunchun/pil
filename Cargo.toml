@@ -3,7 +3,7 @@ name = "pil"
 version = "0.1.0"
 edition = "2021"
 description = "Local-first version control and backup over your LAN"
-
+license = "GPL-3.0-or-later"
 [dependencies]
 anyhow = "1"                                              # error handling with context
 clap = { version = "4", features = ["derive"] }           # CLI parsing

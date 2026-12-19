@@ -1,0 +1,29 @@
+[
+  {
+    "label": "cargo check",
+    "command": "cargo",
+    "args": [
+      "check"
+    ],
+    "use_new_terminal": false,
+    "allow_concurrent_runs": false
+  },
+  {
+    "label": "cargo run",
+    "command": "cargo",
+    "args": [
+      "run"
+    ],
+    "use_new_terminal": false,
+    "allow_concurrent_runs": false
+  },
+  {
+    "label": "cargo test",
+    "command": "cargo",
+    "args": [
+      "test"
+    ],
+    "use_new_terminal": false,
+    "allow_concurrent_runs": false
+  }
+]

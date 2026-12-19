@@ -1,0 +1,28 @@
+{
+  "format_on_save": "on",
+  "formatter": "language_server",
+  "tab_size": 4,
+  "lsp": {
+    "rust-analyzer": {
+      "initialization_options": {
+        "check": {
+          "command": "clippy"
+        },
+        "cargo": {
+          "features": "all"
+        },
+        "inlayHints": {
+          "chainingHints": {
+            "enable": true
+          },
+          "parameterHints": {
+            "enable": true
+          },
+          "typeHints": {
+            "enable": true
+          }
+        }
+      }
+    }
+  }
+}

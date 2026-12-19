@@ -1,18 +1,20 @@
-//! Tokio networking: the host (server) and the client used by push/pull/join.
+//! Tokio networking: the LAN host (`pil host`), host discovery, and the client
+//! used by join/push/pull/clone/login. (pilhub's own server is in `hub/`.)
 
 use crate::protocol::{self, Identity, Msg};
 use crate::repo::{short, verify_chain, Commit, Repo};
+use crate::sync::{self, Ctx};
 use crate::users::{self, Status};
 use anyhow::{anyhow, bail, Context, Result};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream, UdpSocket};
 use tokio::sync::Mutex;
 
-/// UDP port used so clients can find hosts without knowing their IP.
-const DISCOVERY_PORT: u16 = 7879;
+/// UDP port used so clients can find hosts and hubs without knowing their IP.
+pub const DISCOVERY_PORT: u16 = 7879;
 const DISCOVERY_QUERY: &[u8] = b"pil?";
 
 /// How long a connection waits for the host to approve a newcomer (manual mode).
@@ -40,8 +42,8 @@ pub async fn host(port: u16) -> Result<()> {
     repo.save_config(&cfg)?;
 
     // If this folder already has files but no history, record them as the first commit.
-    if cfg.head.is_none() && !repo.snapshot(false)?.is_empty() {
-        let c = repo.create_commit("initial host snapshot".into())?;
+    if cfg.head().is_none() && !repo.snapshot(false)?.is_empty() {
+        let c = repo.create_commit("initial host snapshot".into(), Some("host".into()))?;
         println!("Recorded existing files as commit {}", short(&c.id));
     }
 
@@ -58,7 +60,7 @@ pub async fn host(port: u16) -> Result<()> {
 
     // Answer "who's out there?" broadcasts so clients only need the code.
     tokio::spawn(async move {
-        if let Err(e) = answer_discovery(port).await {
+        if let Err(e) = answer_discovery(format!("pil! {port}")).await {
             eprintln!("auto-discovery is off ({e}); clients must use --ip");
         }
     });
@@ -76,12 +78,11 @@ pub async fn host(port: u16) -> Result<()> {
     }
 }
 
-/// Reply "pil! <tcp port>" to every "pil?" datagram. The reply's source address
-/// tells the client our IP. No secrets are involved: the PIN is only checked
+/// Reply with `reply` to every "pil?" datagram. The reply's source address
+/// tells the client our IP. No secrets are involved: the code is only checked
 /// afterwards, in the normal handshake.
-async fn answer_discovery(tcp_port: u16) -> Result<()> {
+pub async fn answer_discovery(reply: String) -> Result<()> {
     let sock = UdpSocket::bind(("0.0.0.0", DISCOVERY_PORT)).await?;
-    let reply = format!("pil! {tcp_port}");
     let mut buf = [0u8; 64];
     loop {
         let (n, from) = sock.recv_from(&mut buf).await?;
@@ -91,38 +92,69 @@ async fn answer_discovery(tcp_port: u16) -> Result<()> {
     }
 }
 
-/// Client side: broadcast "pil?" and collect every host that answers within 2 seconds.
-pub async fn discover() -> Result<Vec<String>> {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FoundKind {
+    Host,
+    Hub,
+}
+
+pub struct Found {
+    /// `ip:tcp_port` — where `pil join` / `pil login` connect.
+    pub addr: String,
+    pub kind: FoundKind,
+    /// Hubs also tell us their web port.
+    pub web_port: Option<u16>,
+}
+
+/// Broadcast "pil?" and collect every host/hub that answers within 2 seconds.
+async fn discover_all() -> Result<Vec<Found>> {
     let sock = UdpSocket::bind("0.0.0.0:0").await?;
     sock.set_broadcast(true)?;
     // Broadcast reaches other machines; loopback covers a host on this machine.
     let _ = sock.send_to(DISCOVERY_QUERY, ("255.255.255.255", DISCOVERY_PORT)).await;
     let _ = sock.send_to(DISCOVERY_QUERY, ("127.0.0.1", DISCOVERY_PORT)).await;
 
-    let mut found: Vec<String> = Vec::new();
+    let mut found: Vec<Found> = Vec::new();
     let mut buf = [0u8; 64];
     let mut deadline = tokio::time::Instant::now() + Duration::from_secs(2);
     while let Ok(Ok((n, from))) = tokio::time::timeout_at(deadline, sock.recv_from(&mut buf)).await {
-        let text = String::from_utf8_lossy(&buf[..n]);
-        if let Some(port) = text.strip_prefix("pil! ").and_then(|p| p.trim().parse::<u16>().ok()) {
-            // A host on this machine answers both our broadcast and our loopback
-            // probe; report it under its LAN address so it only appears once.
-            let ip = if from.ip().is_loopback() { local_ip().unwrap_or(from.ip()) } else { from.ip() };
-            let addr = format!("{ip}:{port}");
-            if !found.contains(&addr) {
-                found.push(addr);
-                // Don't make people wait the full 2s: allow a short grace period for
-                // other hosts to answer, then stop.
-                deadline = deadline.min(tokio::time::Instant::now() + Duration::from_millis(300));
-            }
+        let text = String::from_utf8_lossy(&buf[..n]).to_string();
+        let nums = |rest: &str| rest.split_whitespace().filter_map(|p| p.parse::<u16>().ok()).collect::<Vec<_>>();
+        let (kind, ports) = if let Some(rest) = text.strip_prefix("pilhub! ") {
+            (FoundKind::Hub, nums(rest))
+        } else if let Some(rest) = text.strip_prefix("pil! ") {
+            (FoundKind::Host, nums(rest))
+        } else {
+            continue;
+        };
+        let Some(&port) = ports.first() else { continue };
+        // A host on this machine answers both our broadcast and our loopback
+        // probe; report it under its LAN address so it only appears once.
+        let ip = if from.ip().is_loopback() { local_ip().unwrap_or(from.ip()) } else { from.ip() };
+        let addr = format!("{ip}:{port}");
+        if !found.iter().any(|f| f.addr == addr && f.kind == kind) {
+            found.push(Found { addr, kind, web_port: ports.get(1).copied() });
+            // Don't make people wait the full 2s: allow a short grace period for
+            // other hosts to answer, then stop.
+            deadline = deadline.min(tokio::time::Instant::now() + Duration::from_millis(300));
         }
     }
     Ok(found)
 }
 
+/// LAN hosts (`pil host`) that answered.
+pub async fn discover() -> Result<Vec<String>> {
+    Ok(discover_all().await?.into_iter().filter(|f| f.kind == FoundKind::Host).map(|f| f.addr).collect())
+}
+
+/// pilhub servers (`pil hub`) that answered.
+pub async fn discover_hubs() -> Result<Vec<Found>> {
+    Ok(discover_all().await?.into_iter().filter(|f| f.kind == FoundKind::Hub).collect())
+}
+
 /// Trick to learn our LAN IP without extra crates: "connecting" a UDP socket
 /// sends nothing, but makes the OS pick the outgoing interface.
-fn local_ip() -> Option<std::net::IpAddr> {
+pub fn local_ip() -> Option<std::net::IpAddr> {
     let sock = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
     sock.connect("8.8.8.8:80").ok()?;
     Some(sock.local_addr().ok()?.ip())
@@ -191,93 +223,39 @@ async fn handle_connection(mut stream: TcpStream, repo: Repo, shared: Arc<Shared
     }
 
     // ── 3. request loop ──
+    let ctx = Ctx { repo: &repo, who: &who, can_write: true, work_tree: true, lock: &shared.push_lock };
     loop {
         let msg = match protocol::recv(&mut stream).await {
             Ok((msg, _)) => msg,
             Err(_) => return Ok(()), // client disconnected
         };
-        let result = match msg {
-            Msg::Pull { have } => serve_pull(&mut stream, &repo, have).await,
-            Msg::GetObject { hash } => serve_object(&mut stream, &repo, hash).await,
-            Msg::Push { commits } => serve_push(&mut stream, &repo, &shared, commits, &who).await,
-            other => Err(anyhow!("unexpected message: {other:?}")),
-        };
-        if let Err(e) = result {
+        if let Err(e) = sync::handle(&mut stream, &ctx, msg).await {
             let _ = protocol::send(&mut stream, &Msg::Error { message: format!("{e:#}") }, &[]).await;
             return Err(e);
         }
     }
 }
 
-async fn serve_pull(stream: &mut TcpStream, repo: &Repo, have: Option<String>) -> Result<()> {
-    let head = repo.load_config()?.head;
-    let commits = repo.chain(head.as_deref(), have.as_deref())?;
-    protocol::send(stream, &Msg::PullPlan { commits }, &[]).await
-}
-
-async fn serve_object(stream: &mut TcpStream, repo: &Repo, hash: String) -> Result<()> {
-    let bytes = repo.read_object(&hash)?;
-    protocol::send(stream, &Msg::Object { hash }, &bytes).await
-}
-
-async fn serve_push(stream: &mut TcpStream, repo: &Repo, shared: &Shared, commits: Vec<Commit>, who: &str) -> Result<()> {
-    let _guard = shared.push_lock.lock().await; // released when this function returns
-
-    // Must be a fast-forward of the host's current HEAD.
-    let head = repo.load_config()?.head;
-    if commits.is_empty() {
-        bail!("nothing to push");
-    }
-    if commits[0].parent != head {
-        bail!("rejected: the host has newer commits — run `pil pull` first");
-    }
-    verify_chain(&commits, head.as_deref())?;
-
-    // Ask only for the objects we don't already have.
-    let mut need = BTreeSet::new();
-    for c in &commits {
-        for h in c.files.values().filter(|h| !repo.has_object(h)) {
-            need.insert(h.clone());
-        }
-    }
-    protocol::send(stream, &Msg::NeedObjects { hashes: need.iter().cloned().collect() }, &[]).await?;
-
-    for _ in 0..need.len() {
-        match protocol::recv(stream).await? {
-            (Msg::Object { hash }, bytes) if need.contains(&hash) => repo.write_object(&hash, &bytes)?, // verifies hash
-            _ => bail!("expected a requested object"),
-        }
-    }
-    if need.iter().any(|h| !repo.has_object(h)) {
-        bail!("client did not send every requested object");
-    }
-
-    // Everything checks out: save commits, update the main folder, move HEAD.
-    for c in &commits {
-        repo.save_commit(c)?;
-    }
-    let new_head = commits.last().expect("checked non-empty");
-    repo.checkout(new_head)?;
-    let mut cfg = repo.load_config()?;
-    cfg.head = Some(new_head.id.clone());
-    repo.save_config(&cfg)?;
-    println!("[{who}] push accepted: {} commit(s), HEAD is now {}", commits.len(), short(&new_head.id));
-    protocol::send(stream, &Msg::Accepted { head: cfg.head }, &[]).await
-}
-
 // ═══════════════════════════════ CLIENT ═══════════════════════════════
 
 pub struct Client {
     stream: TcpStream,
+    /// Hub connections: the repository's default branch.
+    pub default_branch: String,
+    pub can_write: bool,
 }
 
 /// "192.168.1.5" -> "192.168.1.5:7878"
 pub fn normalize_addr(addr: &str) -> String {
-    if addr.contains(':') { addr.to_owned() } else { format!("{addr}:{}", protocol::DEFAULT_PORT) }
+    if addr.contains(':') {
+        addr.to_owned()
+    } else {
+        format!("{addr}:{}", protocol::DEFAULT_PORT)
+    }
 }
 
 impl Client {
-    /// Connect, prove we know the code, and (in manual mode) wait for the host's OK.
+    /// LAN host: connect, prove we know the code, and (in manual mode) wait for the host's OK.
     pub async fn connect(addr: &str, pin_hash: &str, who: &Identity) -> Result<Client> {
         let mut stream = TcpStream::connect(addr).await.with_context(|| format!("cannot reach host at {addr}"))?;
         let nonce = match protocol::recv_limited(&mut stream, 1024, 0).await?.0 {
@@ -290,7 +268,7 @@ impl Client {
         let mut told_user = false;
         loop {
             match protocol::recv_limited(&mut stream, 1024, 0).await?.0 {
-                Msg::AuthOk => return Ok(Client { stream }),
+                Msg::AuthOk => return Ok(Client { stream, default_branch: "main".into(), can_write: true }),
                 Msg::AuthFail => bail!("wrong code (or the host locked out logins)"),
                 Msg::Denied { reason } => bail!("the host said no: {reason}"),
                 Msg::Pending => {
@@ -304,10 +282,55 @@ impl Client {
         }
     }
 
-    /// Send commits (oldest first) plus whatever objects the host asks for.
-    /// Returns the host's new HEAD.
-    pub async fn push(&mut self, repo: &Repo, commits: Vec<Commit>) -> Result<Option<String>> {
-        protocol::send(&mut self.stream, &Msg::Push { commits }, &[]).await?;
+    /// pilhub: log in with a username and password; returns the login token.
+    pub async fn login(addr: &str, username: &str, password: &str) -> Result<String> {
+        let mut stream = TcpStream::connect(addr).await.with_context(|| format!("cannot reach hub at {addr}"))?;
+        let msg = Msg::HubLogin { username: username.to_string(), password: password.to_string() };
+        protocol::send(&mut stream, &msg, &[]).await?;
+        match protocol::recv_limited(&mut stream, 4096, 0).await?.0 {
+            Msg::HubToken { token, .. } => Ok(token),
+            Msg::Error { message } => bail!("{message}"),
+            _ => bail!("that doesn't look like a pilhub server"),
+        }
+    }
+
+    /// pilhub: create `<you>/<name>` on the hub. Returns "owner/name".
+    pub async fn create_repo(addr: &str, token: &str, name: &str, public: bool) -> Result<String> {
+        let mut stream = TcpStream::connect(addr).await.with_context(|| format!("cannot reach hub at {addr}"))?;
+        let msg = Msg::HubCreateRepo { token: token.to_string(), name: name.to_string(), public };
+        protocol::send(&mut stream, &msg, &[]).await?;
+        match protocol::recv_limited(&mut stream, 4096, 0).await?.0 {
+            Msg::HubCreated { repo } => Ok(repo),
+            Msg::Error { message } => bail!("{message}"),
+            _ => bail!("unexpected reply from the hub"),
+        }
+    }
+
+    /// pilhub: open `owner/name` with a login token.
+    pub async fn connect_hub(addr: &str, token: &str, repo: &str) -> Result<Client> {
+        let mut stream = TcpStream::connect(addr).await.with_context(|| format!("cannot reach hub at {addr}"))?;
+        protocol::send(&mut stream, &Msg::HubAuth { token: token.to_string(), repo: repo.to_string() }, &[]).await?;
+        match protocol::recv_limited(&mut stream, 4096, 0).await?.0 {
+            Msg::HubOk { default_branch, can_write, .. } => Ok(Client { stream, default_branch, can_write }),
+            Msg::Error { message } => bail!("{message}"),
+            _ => bail!("that doesn't look like a pilhub server"),
+        }
+    }
+
+    /// Remote branch tips and the remote's default branch.
+    pub async fn branches(&mut self) -> Result<(BTreeMap<String, String>, String)> {
+        protocol::send(&mut self.stream, &Msg::ListBranches, &[]).await?;
+        match protocol::recv(&mut self.stream).await?.0 {
+            Msg::Branches { tips, default } => Ok((tips, default)),
+            Msg::Error { message } => bail!("remote: {message}"),
+            other => bail!("unexpected reply: {other:?}"),
+        }
+    }
+
+    /// Send commits (oldest first) plus whatever objects the remote asks for.
+    /// Returns the remote's new tip.
+    pub async fn push(&mut self, repo: &Repo, branch: &str, commits: Vec<Commit>) -> Result<Option<String>> {
+        protocol::send(&mut self.stream, &Msg::Push { branch: branch.to_string(), commits }, &[]).await?;
         match protocol::recv(&mut self.stream).await?.0 {
             Msg::NeedObjects { hashes } => {
                 for hash in hashes {
@@ -315,23 +338,23 @@ impl Client {
                     protocol::send(&mut self.stream, &Msg::Object { hash }, &bytes).await?;
                 }
             }
-            Msg::Error { message } => bail!("host: {message}"),
+            Msg::Error { message } => bail!("remote: {message}"),
             other => bail!("unexpected reply: {other:?}"),
         }
         match protocol::recv(&mut self.stream).await?.0 {
             Msg::Accepted { head } => Ok(head),
-            Msg::Error { message } => bail!("host: {message}"),
+            Msg::Error { message } => bail!("remote: {message}"),
             other => bail!("unexpected reply: {other:?}"),
         }
     }
 
-    /// Ask for everything after `have`; downloads the needed objects into the local store.
+    /// Ask for everything on `branch` after `have`; downloads the needed objects into the local store.
     /// Returns the new commits, oldest first.
-    pub async fn pull(&mut self, repo: &Repo, have: Option<String>) -> Result<Vec<Commit>> {
-        protocol::send(&mut self.stream, &Msg::Pull { have: have.clone() }, &[]).await?;
+    pub async fn pull(&mut self, repo: &Repo, branch: &str, have: Option<String>) -> Result<Vec<Commit>> {
+        protocol::send(&mut self.stream, &Msg::Pull { branch: branch.to_string(), have: have.clone() }, &[]).await?;
         let commits = match protocol::recv(&mut self.stream).await?.0 {
             Msg::PullPlan { commits } => commits,
-            Msg::Error { message } => bail!("host: {message}"),
+            Msg::Error { message } => bail!("remote: {message}"),
             other => bail!("unexpected reply: {other:?}"),
         };
         verify_chain(&commits, have.as_deref())?; // never trust the network
@@ -344,7 +367,7 @@ impl Client {
             protocol::send(&mut self.stream, &Msg::GetObject { hash: hash.clone() }, &[]).await?;
             match protocol::recv(&mut self.stream).await? {
                 (Msg::Object { hash: got }, bytes) if got == hash => repo.write_object(&hash, &bytes)?,
-                (Msg::Error { message }, _) => bail!("host: {message}"),
+                (Msg::Error { message }, _) => bail!("remote: {message}"),
                 _ => bail!("unexpected reply while downloading objects"),
             }
         }

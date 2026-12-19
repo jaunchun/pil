@@ -1,5 +1,9 @@
 <p align="center">
-  <img src=".github/assets/pil-banner-v2.jpg" alt="PIL: local-first version control over your LAN" width="100%">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/pil-banner-dark.webp">
+    <source media="(prefers-color-scheme: light)" srcset=".github/assets/pil-banner-light.webp">
+    <img src=".github/assets/pil-banner-light.webp" alt="PIL: local-first version control over your LAN" width="100%">
+  </picture>
 </p>
 
 <p align="center">

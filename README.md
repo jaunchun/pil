@@ -1,9 +1,6 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/pil-banner-dark.webp">
-    <source media="(prefers-color-scheme: light)" srcset=".github/assets/pil-banner-light.webp">
-    <img src=".github/assets/pil-banner-light.webp" alt="PIL: local-first version control over your LAN" width="100%">
-  </picture>
+  <img src=".github/assets/pil-banner-dark.webp#gh-dark-mode-only" alt="PIL: local-first version control over your LAN (dark theme)" width="100%">
+  <img src=".github/assets/pil-banner-light.webp#gh-light-mode-only" alt="PIL: local-first version control over your LAN (light theme)" width="100%">
 </p>
 
 <p align="center">

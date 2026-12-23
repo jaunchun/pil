@@ -31,7 +31,7 @@ mod sync;
 mod users;
 
 use anyhow::Result;
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -216,6 +216,11 @@ enum Command {
         #[arg(long)]
         private: bool,
     },
+    /// Generate shell completions for bash, elvish, fish, powershell, or zsh
+    Completions {
+        #[arg(value_enum)]
+        shell: clap_complete::Shell,
+    },
 }
 
 #[derive(Subcommand)]
@@ -266,5 +271,10 @@ async fn main() -> Result<()> {
         Command::Whoami => commands::whoami(),
         Command::Clone { target, dir, hub } => commands::clone(target, dir, hub).await,
         Command::Link { target, hub, create, private } => commands::link(target, hub, create, private).await,
+        Command::Completions { shell } => {
+            let mut command = Cli::command();
+            clap_complete::generate(shell, &mut command, "pil", &mut std::io::stdout());
+            Ok(())
+        }
     }
 }

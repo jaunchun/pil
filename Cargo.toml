@@ -10,6 +10,7 @@ anyhow = "1"                                              # error handling with 
 argon2 = "0.5"                                            # password hashing for pilhub accounts
 base64 = "0.22"                                           # file contents in the web API
 clap = { version = "4", features = ["derive"] }           # CLI parsing
+clap_complete = "4"                                       # shell completion generation
 hex = "0.4"                                               # bytes -> hex strings
 rand = "0.8"                                              # PIN, nonce and token generation
 rpassword = "7"                                           # hidden password prompt for `pil login`

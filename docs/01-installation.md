@@ -7,17 +7,33 @@
 ## Build and install
 From the project folder (the one with `Cargo.toml`):
 
-```powershell
-cargo install --path . --force      # installs `pil` into ~/.cargo/bin (on Windows: %USERPROFILE%\.cargo\bin)
-pil --version                       # pil 0.3.0
+```bash
+cargo install --path . --locked --force
+pil --version
 ```
-Open a **new** terminal after the first install so your `PATH` is refreshed. For a faster binary use `cargo build --release`
-(the program is then `target/release/pil` or `pil.exe`).
+
+On Omarchy, install into the user-local `~/.local/bin` directory, which is already on the default `PATH`:
+
+```bash
+cargo install --path . --locked --force --root "$HOME/.local"
+```
+
+Elsewhere, Cargo installs to `~/.cargo/bin` (on Windows: `%USERPROFILE%\.cargo\bin`). If `pil` is not found, add that directory to `PATH`.
+For a faster build without installing, use `cargo build --release` (the binary is then `target/release/pil` or `pil.exe`).
+
+On Arch Linux, an optional native package installs `pil` and bash, zsh, and fish completions:
+
+```bash
+cd packaging/arch
+makepkg -si
+```
+
+Package installation may ask for administrator permission; the user-local Cargo install above does not.
 
 Do **not** use `cargo run -- init` to try things: that would run inside the source folder.
 
 ## Updating
-Run the same `cargo install --path . --force` on **every machine** that uses pil (hosts, hubs and clients must match).
+Run the same Cargo install command on **every machine** that uses pil (hosts, hubs and clients must match).
 Repositories made by 0.1/0.2 are upgraded automatically the first time they are opened ([details](08-concepts-and-formats.md#upgrading-from-01--02)).
 
 ## Firewall and network

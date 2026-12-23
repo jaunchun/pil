@@ -60,10 +60,14 @@ Requires a recent stable Rust (`rustup update`).
 ```bash
 git clone https://github.com/jaunchun/pil
 cd pil
-cargo build --release
-# binary: target/release/pil  (optionally: cargo install --path .)
+# Omarchy: install for the current user without sudo; ~/.local/bin is on PATH
+cargo install --path . --locked --force --root "$HOME/.local"
+# installed: ~/.local/bin/pil
 ```
 
+For a local build instead, run `cargo build --release` to create `target/release/pil`. On other systems, `cargo install --path . --locked --force`
+installs to `~/.cargo/bin`; make sure that directory is on `PATH`.
+Arch users can instead build and install the native package with `cd packaging/arch && makepkg -si`.
 Windows, firewall and update notes: [docs/01-installation.md](docs/01-installation.md).
 
 ## Quick start

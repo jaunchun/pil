@@ -1,0 +1,42 @@
+# Builds pil from the checkout this file lives in (packaging/arch/ inside the project):
+#
+#     cd packaging/arch && makepkg -si
+#
+pkgname=pil
+pkgver=0.3.0
+pkgrel=1
+pkgdesc='Local-first version control over your LAN, plus a self-hosted web hub'
+arch=('x86_64' 'aarch64')
+url='https://github.com/jaunchun/pil'
+license=('GPL-3.0-or-later')
+depends=('gcc-libs')
+makedepends=('cargo')
+options=('!lto')
+
+build() {
+  cd "$startdir/../.."
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo build --release --locked
+}
+
+check() {
+  cd "$startdir/../.."
+  export CARGO_TARGET_DIR="$srcdir/target"
+  cargo test --release --locked
+}
+
+package() {
+  local repo_root="$startdir/../.."
+
+  install -Dm755 "$srcdir/target/release/pil" "$pkgdir/usr/bin/pil"
+  install -Dm644 "$repo_root/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+  install -Dm644 "$repo_root/README.md" "$pkgdir/usr/share/doc/$pkgname/README.md"
+  install -Dm644 "$repo_root/CHANGELOG.md" "$pkgdir/usr/share/doc/$pkgname/CHANGELOG.md"
+
+  install -d "$pkgdir/usr/share/bash-completion/completions"
+  install -d "$pkgdir/usr/share/zsh/site-functions"
+  install -d "$pkgdir/usr/share/fish/vendor_completions.d"
+  "$pkgdir/usr/bin/pil" completions bash > "$pkgdir/usr/share/bash-completion/completions/pil"
+  "$pkgdir/usr/bin/pil" completions zsh > "$pkgdir/usr/share/zsh/site-functions/_pil"
+  "$pkgdir/usr/bin/pil" completions fish > "$pkgdir/usr/share/fish/vendor_completions.d/pil.fish"
+}

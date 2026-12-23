@@ -58,6 +58,7 @@ There is no reset yet. Stop the hub, and either (a) register a new account with 
 
 ## Build problems
 - `cargo` says a crate "requires a newer rustc": run `rustup update`.
+- `pil: command not found` after `cargo install`: Cargo's default `~/.cargo/bin` may not be on `PATH`; use the Omarchy `--root "$HOME/.local"` command in the [installation guide](01-installation.md) or add `~/.cargo/bin` to `PATH`.
 - Slow first build: the dependencies (Argon2 especially) compile once, later builds are fast.
 
 ## Still stuck?

@@ -17,19 +17,29 @@ fi
 TMP="$(mktemp -d)"; TCP=19878; WEB=19080; W="http://127.0.0.1:$WEB"
 export NO_COLOR=1 RUST_BACKTRACE=0 APPDATA="$TMP/cfg" XDG_CONFIG_HOME="$TMP/cfg"   # keep logins inside the temp folder
 HUB_PID=""; pass=0; fail=0
-cleanup() { [ -n "$HUB_PID" ] && kill "$HUB_PID" 2>/dev/null; rm -rf "$TMP"; }
+cleanup() {
+  if [ -n "$HUB_PID" ]; then
+    kill "$HUB_PID" 2>/dev/null || true
+    wait "$HUB_PID" 2>/dev/null || true
+  fi
+  rm -rf "$TMP"
+}
 trap cleanup EXIT
 
 pil() { "$PIL_BIN" "$@"; }
 ok()   { pass=$((pass+1)); echo "  ok   $1"; }
 bad()  { fail=$((fail+1)); echo "  FAIL $1"; [ -n "${2:-}" ] && echo "       got: $2"; }
 # expect <description> <text that must appear> <command output...>
-expect() { local d="$1" want="$2" got="$3"; if printf '%s' "$got" | grep -qF -- "$want"; then ok "$d"; else bad "$d" "$(printf '%s' "$got" | head -c 200)"; fi; }
+expect() { local d="$1" want="$2" got="$3"; if printf '%s' "$got" | grep -F -- "$want" >/dev/null; then ok "$d"; else bad "$d" "$(printf '%s' "$got" | head -c 200)"; fi; }
 api() { curl -s -b "$TMP/jar-$1" -c "$TMP/jar-$1" -H 'Content-Type: application/json' -X "$2" "$W$3" ${4:+-d "$4"}; }
 
 echo "starting hub on :$WEB / :$TCP"
-pil hub --dir "$TMP/data" --port $TCP --web-port $WEB --local-only >"$TMP/hub.log" 2>&1 &
+"$PIL_BIN" hub --dir "$TMP/data" --port $TCP --web-port $WEB --local-only >"$TMP/hub.log" 2>&1 &
 HUB_PID=$!; sleep 2
+
+echo "shell completions"
+expect "bash completion script is generated" '_pil' "$(pil completions bash)"
+expect "fish completion script is generated" 'complete -c pil' "$(pil completions fish)"
 
 echo "accounts and repositories (web API)"
 expect "web page is served"            "pilhub"            "$(curl -s $W/)"

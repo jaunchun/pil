@@ -112,5 +112,17 @@ Shows or sets your name. Saved in this repo (`.pil/config.json`); it is the auth
 ### `pil um [mode <auto|manual> | accept <who> | kick <who> | rename <who> <name…>]`
 Host-side user management: [details](04-lan-host.md#managing-users-pil-um).
 
+## Shell completions
+
+Generate a completion script for the shell you use, then follow that shell's instructions for enabling it:
+
+```bash
+pil completions bash
+pil completions zsh
+pil completions fish
+```
+
+The Arch package installs bash, zsh, and fish completions automatically.
+
 ## Exit status and messages
 Commands print `Error: …` and exit with status 1 on failure. Common ones are explained in [Troubleshooting](11-troubleshooting.md).

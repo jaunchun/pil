@@ -16,6 +16,7 @@
 //
 // You should have received a copy of the GNU General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
+//idk why im adding this but im testing a tool
 mod commands;
 mod creds;
 mod diff;
